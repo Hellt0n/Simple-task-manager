@@ -1,0 +1,163 @@
+﻿@page "/"
+
+@inject HttpClient Http
+
+@using Blazor
+@using TaskStatus = Blazor.TaskStatus
+
+<PageTitle>TaskManager</PageTitle>
+
+<style>
+    .Head {
+    text-align: center;
+    margin-bottom: 20px;
+    }
+
+    .Container {
+    display: flex;
+    gap: 10px;
+    padding: 10px;
+    }
+
+    .Column {
+    background: #f4f4f4;
+    padding: 15px;
+    border-radius: 8px;
+    width: 33%;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    }
+
+    .Card {
+    background: white;
+    padding: 10px;
+    margin-bottom: 10px;
+    border-radius: 5px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    }
+
+    button {
+    background: #007bff;
+    color: white;
+    padding: 6px 12px;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    margin-right: 5px;
+    }
+
+    button:hover {
+    background: #0056b3;
+    }
+
+    .btnDelete {
+        background: red;
+        color: white;
+        padding: 6px 12px;
+        border: none;
+        border-radius: 4px;
+        cursor: pointer;
+        margin-right: 5px;
+    }
+
+    input {
+    padding: 6px;
+    margin-right: 10px;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    }
+
+    h2, h3 {
+    color: #333;
+    }
+
+</style>
+
+<div>
+    <input placeholder="Название" @bind="newTitle" />
+    <input placeholder="Описание" @bind="newDescription" />
+    <button @onclick="BtnClick">Добавить</button>
+</div>
+
+<div class="Container">
+    <div class="Column">
+        <h3>Запланированные</h3>
+        @foreach (var task in tasks.Where(t => t.Status == TaskStatus.Planned))
+        {
+            <div class="Card">
+                <b>@task.Title</b>
+                <p>@task.Description</p>
+                <button @onclick="() => MoveTo(task, TaskStatus.InProgress)">В процессе</button>
+                <button class="btnDelete" @onclick="() => BtnDelete(task)">Удалить</button>
+            </div>
+        }
+    </div>
+    <div class="Column">
+        <h3>В процессе</h3>
+        @foreach (var task in tasks.Where(t => t.Status == TaskStatus.InProgress))
+        {
+            <div class="Card">
+                <b>@task.Title</b>
+                <p>@task.Description</p>
+                <button @onclick="() => MoveTo(task, TaskStatus.Planned)">Вернуть</button>
+                <button @onclick="() => MoveTo(task, TaskStatus.Done)">Готово</button>
+                <button class="btnDelete" @onclick="() => BtnDelete(task)">Удалить</button>
+            </div>
+        }
+    </div>
+    <div class="Column">
+        <h3>Готовы</h3>
+        @foreach (var task in tasks.Where(t => t.Status == TaskStatus.Done))
+        {
+            <div class="Card">
+                <b>@task.Title</b>
+                <p>@task.Description</p>
+                <button @onclick="() => MoveTo(task, TaskStatus.InProgress)">Вернуть</button>
+                <button class="btnDelete" @onclick="() => BtnDelete(task)">Удалить</button>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private List<Tasks> tasks = new();
+    private string newTitle = string.Empty;
+    private string newDescription = string.Empty;
+    private string errorMessage = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        tasks = await Http.GetFromJsonAsync<List<Tasks>>("api/tasks") ?? new();
+    }
+
+    private async Task BtnClick()
+    {
+        if (!string.IsNullOrEmpty(newTitle))
+        {
+            var newTask = new Tasks
+                {
+                    Title = newTitle,
+                    Description = newDescription,
+                    Status = TaskStatus.Planned
+                };
+
+            var response = await Http.PostAsJsonAsync("api/tasks", newTask);
+            tasks.Add(newTask);
+
+            newTitle = string.Empty;
+            newDescription = string.Empty;
+            errorMessage = string.Empty;
+        }
+    }
+
+    private async Task BtnDelete(Tasks task)
+    {
+        await Http.DeleteAsync($"api/tasks/{task.Id}");
+        tasks.Remove(task);
+    }   
+
+    private async Task MoveTo(Tasks task, TaskStatus status)
+    {
+        task.Status = status;
+        await Http.PutAsJsonAsync($"api/tasks/{task.Id}", task);
+    }
+}
